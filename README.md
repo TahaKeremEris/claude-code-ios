@@ -11,6 +11,12 @@ Test edilen: iPhone 13, iOS 15.1.1, Dopamine. Başka cihaz/jailbreak denenmedi.
 
 Repo: <https://repo.tahakerem.dev/>
 
+**English summary:** run the **latest official Claude Code** (Anthropic's AI coding CLI) on a **jailbroken iPhone / iPad**
+(iOS 15+, rootless: Dopamine, palera1n rootless). Add `https://repo.tahakerem.dev/` in Sileo or Zebra, install
+**Claude Code Installer (unofficial)**, then run `claude` in a terminal. It downloads Anthropic's own macOS arm64 build,
+checks its SHA-256, adapts it on the device (Mach-O platform retarget + a small JIT/ICU shim, `ldid` signature) and keeps
+it up to date every day. No Node.js needed; no Claude Code bytes are redistributed. Full English section below.
+
 ## Türkçe
 
 ### Nasıl çalışır?
