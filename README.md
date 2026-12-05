@@ -5,7 +5,7 @@
 > Bu paket Claude Code'u **içermez**: kurulum sırasında Anthropic'in resmi sürüm sunucusundan
 > (`downloads.claude.ai`) macOS arm64 sürümünü indirir ve cihazın üzerinde iOS için uyarlar.
 
-Paket kimliği: `dev.tahakerem.claude-code-installer` · Sürüm: `2.0.0` (kurucu sürümü; Claude Code sürümünden bağımsız)
+Paket kimliği: `dev.tahakerem.claude-code-installer` · Sürüm: `2.0.1` (kurucu sürümü; Claude Code sürümünden bağımsız)
 Mimari: `iphoneos-arm64` (rootless, `/var/jb`) · Hedef: iOS 15.x ve üstü
 Test edilen: iPhone 13, iOS 15.1.1, Dopamine. Başka cihaz/jailbreak denenmedi.
 
@@ -84,12 +84,16 @@ CLAUDE_IOS_SAFE=1 claude-update --force   # güncelleme öz testini de bu bayrak
 
 ### Oturum açma ve kimlik bilgileri
 
-* `/login` bir tarayıcı oturumu ister; iOS'ta terminalden tarayıcı açılamaz. Alternatifler: başka bir cihazda `claude setup-token`
-  ile jeton üretip `CLAUDE_CODE_OAUTH_TOKEN` olarak vermek, ya da `ANTHROPIC_API_KEY` ayarlamak. (`/login`'in yazdığı bağlantıyı Safari'de
-  açıp kodu yapıştırma yolu bu cihazda denenmedi.)
-* macOS Anahtar Zinciri (`security` komutu) iOS'ta yok. Claude Code bu durumda kimlik bilgilerini otomatik olarak
-  `~/.claude/.credentials.json` dosyasına (düz metin, `0600`) yazar. Okuma ve silme (`claude auth logout`) bu cihazda doğrulandı;
-  yazma yolu kodda var ama gerçek bir girişle denenmedi. `claude doctor` "macOS Keychain is not writable" uyarısı verir; bu beklenen bir uyarıdır.
+* **`/login`**: `claude` içinde `/login` yazın, çıkan bağlantıyı başka bir cihazda (PC, telefon tarayıcısı) açıp giriş yapın ve gelen kodu
+  Claude Code'a yapıştırın. Alternatifler: başka bir cihazda `claude setup-token` ile jeton üretip `CLAUDE_CODE_OAUTH_TOKEN` olarak vermek,
+  ya da `ANTHROPIC_API_KEY` ayarlamak.
+* **macOS Anahtar Zinciri iOS'ta yok.** Claude Code kendini macOS sanıp girişi `security` komutuyla Anahtar Zinciri'ne yazmaya çalışır;
+  komut iOS'ta olmadığı için 2.0.0'da kod kabul edildikten sonra `Couldn't save your login` hatası çıkıyordu. **2.0.1**, `claude`'un
+  PATH'ine küçük bir `security` taklidi (`/var/jb/usr/libexec/claude-code-ios/bin/security`, kaynağı `shim/security.c`) ekler. Taklit
+  "yazılamayan bir anahtar zinciri" gibi davranır (okuma/silme: öğe yok, yazma: red); Claude Code de bu durumda girişi kendi dosyasına,
+  `~/.claude/.credentials.json` (düz metin, `0600`) yazar ve oradan okur. Sistem genelinde bir `security` komutu kurulmaz; yalnızca `claude` ve
+  onun başlattığı süreçler bunu görür. `claude doctor` "macOS Keychain is not writable" uyarısı verebilir; bu beklenen bir durumdur.
+* **2.0.0'dan yükseltenler:** paketi güncelleyin, `claude` açın ve `/login`'i bir kez daha yapın.
 
 ### Bilinen sınırlar
 
@@ -110,13 +114,13 @@ CLAUDE_IOS_SAFE=1 claude-update --force   # güncelleme öz testini de bu bayrak
 ### Kaynaktan derleme
 
 ```sh
-python build.py --verify       # dist/dev.tahakerem.claude-code-installer_2.0.0_iphoneos-arm64.deb (tekrarlanabilir)
+python build.py --verify       # dist/dev.tahakerem.claude-code-installer_2.0.1_iphoneos-arm64.deb (tekrarlanabilir)
 python -I tools/verify_deb.py dist/*.deb
 python -I tools/repo_add.py --repo D:/tahakerem.dev/repo --deb dist/*.deb
 ```
 
-`shim/shim.c` kaynak koddur; `layout/.../libclaude-ios-shim.dylib` cihazda test edilmiş derlenmiş hâlidir (SHA-256 `build.py` içinde sabit).
-`shim/build.sh` (zig gerekir) yeniden derler; zig çıktıya her seferinde yeni bir UUID/imza gömdüğü için bayt bayt aynı olmaz.
+`shim/shim.c` ve `shim/security.c` kaynak koddur; `layout/.../libclaude-ios-shim.dylib` ve `layout/.../bin/security` cihazda test edilmiş derlenmiş hâlleridir (SHA-256 değerleri `build.py` içinde sabit).
+`shim/build.sh` (zig gerekir) yeniden derler; zig çıktıya her seferinde yeni bir UUID/imza gömdüğü için bayt bayt aynı olmaz (`security` için ayrıca cihazda `ldid -S` gerekir).
 
 ## English (short)
 
@@ -133,8 +137,12 @@ atomically, deleting the old copy. A build that fails the self-test is never ins
 * `claude` starts a background `claude-update --quiet` at most once per 24 h (lock file, log in `~/.cache/claude-code-ios/update.log`) and never waits for it.
   Opt out: `claude-update --auto off` or `CLAUDE_IOS_NO_UPDATE=1`.
 * Safe mode: `CLAUDE_IOS_SAFE=1 claude` disables all JIT tiers (interpreter only).
-* Login: `/login` needs a browser; use `claude setup-token` elsewhere (`CLAUDE_CODE_OAUTH_TOKEN`) or `ANTHROPIC_API_KEY`. Without the macOS keychain,
-  credentials fall back to `~/.claude/.credentials.json` (read/delete verified on the device; write path untested).
+* Login: run `/login` in Claude Code, open the printed link on another device, sign in and paste the code back (or use `claude setup-token` elsewhere +
+  `CLAUDE_CODE_OAUTH_TOKEN`, or `ANTHROPIC_API_KEY`). iOS has no macOS keychain, and Claude Code (which believes it runs on macOS) saves the login with the
+  `security` command; with 2.0.0 that ended in "Couldn't save your login". **2.0.1** puts a tiny `security` stand-in
+  (`/var/jb/usr/libexec/claude-code-ios/bin/security`, source `shim/security.c`, on PATH only inside the `claude` wrapper) in front of it that behaves like a
+  keychain that cannot be written: Claude Code then stores the login in `~/.claude/.credentials.json` (plain text, mode 0600) and reads it from there.
+  Upgrading from 2.0.0: update the package and run `/login` once more. (`claude doctor` may still say "macOS Keychain is not writable"; that is expected.)
 * Known limits: recursive `fs.watch` never fires (no FSEvents on iOS); the shim calls a Dopamine-specific API (`jbclient_platform_set_process_debugged`, CS_DEBUGGED)
   and was only tested on an iPhone 13 / iOS 15.1.1 / Dopamine; Anthropic's manifest signature is not verified (only the SHA-256 over HTTPS).
 * Removing the package deletes the downloaded build; `~/.claude*` is never touched.

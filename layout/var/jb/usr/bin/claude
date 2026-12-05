@@ -13,6 +13,13 @@ CONF_DIR="$MHOME/.config/claude-code-ios"
 UPDATER="/var/jb/usr/bin/claude-update"
 
 PATH="/var/jb/usr/local/bin:/var/jb/usr/bin:/var/jb/bin:/var/jb/usr/sbin:/var/jb/sbin:$PATH"
+# Claude Code thinks it runs on macOS and saves your login with the macOS `security` command
+# (Keychain). iOS has none, and a missing command makes saving the login fail outright. This
+# directory holds a small `security` stand-in that answers like a keychain that cannot be
+# written, which makes Claude Code keep the login in ~/.claude/.credentials.json (see the
+# comments in that script). It is on PATH only for claude and what claude starts.
+KEYCHAIN_BIN="/var/jb/usr/libexec/claude-code-ios/bin"
+[ -x "$KEYCHAIN_BIN/security" ] && PATH="$KEYCHAIN_BIN:$PATH"
 export PATH
 
 CUR=""

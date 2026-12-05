@@ -13,6 +13,8 @@ import sys
 import tarfile
 
 SHIM_SHA256 = "6d89c411fb2c7417b5b8e433717bb3ecd2f279b143f3eb2f0c31540a09059c66"
+SECURITY_SHA256 = "e406e71f23f3156fd8362515d6788f18b149a36dbeb2c79106a7b08aba49e457"
+SECURITY = "./var/jb/usr/libexec/claude-code-ios/bin/security"
 SHARE = "./var/jb/usr/share/claude-code-ios/"
 MAX_FILE_SIZE = 200 * 1024  # this package must stay tiny: it ships no Claude Code and no Node.js
 problems = []
@@ -127,7 +129,7 @@ def main(path):
             paths[ti.name] = (ti, body)
             md5s[ti.name[2:]] = hashlib.md5(body).hexdigest()
             check(len(body) <= MAX_FILE_SIZE, "%s is %d bytes; this package must not ship big binaries" % (ti.name, len(body)))
-            if ti.name != SHARE + "libclaude-ios-shim.dylib":
+            if ti.name not in (SHARE + "libclaude-ios-shim.dylib", SECURITY):
                 check(b"\r" not in body, "%s has CR" % ti.name)
 
     for p in ("./var/jb/usr/bin/claude", "./var/jb/usr/bin/claude-update"):
@@ -135,6 +137,16 @@ def main(path):
         check(p in paths and paths[p][1].startswith(b"#!/var/jb/bin/sh\n"), "%s shebang" % p)
         if p in paths:
             sh_syntax(p, paths[p][1])
+    # the `security` stand-in: exactly the tested file, an arm64 Mach-O *executable* (Claude Code
+    # cannot posix_spawn scripts here), built for iOS
+    check(SECURITY in paths and paths[SECURITY][0].mode == 0o755, "%s must exist with mode 755" % SECURITY)
+    if SECURITY in paths:
+        sec = paths[SECURITY][1]
+        check(hashlib.sha256(sec).hexdigest() == SECURITY_SHA256, "security stand-in sha256 differs from the tested one")
+        smagic, scpu, _s, sftype = struct.unpack("<IIII", sec[:16])
+        check(smagic == 0xFEEDFACF and scpu == 0x0100000C and sftype == 2, "security stand-in is not a 64-bit arm64 Mach-O executable")
+        for needle in (b"add-generic-password", b"find-generic-password", b"no keychain"):
+            check(needle in sec, "security stand-in lacks %r" % needle)
     for p in ("retarget_macho.py", "entitlements.plist", "libclaude-ios-shim.dylib"):
         check(SHARE + p in paths and paths[SHARE + p][0].mode == 0o644, "%s%s must exist with mode 644" % (SHARE, p))
     check("./var/jb/usr/share/doc/dev.tahakerem.claude-code-installer/copyright" in paths, "copyright missing")
@@ -160,7 +172,7 @@ def main(path):
         check(needle in upd, "claude-update lacks %r" % needle)
     wrapper = paths["./var/jb/usr/bin/claude"][1]
     for needle in (b"DISABLE_AUTOUPDATER=1", b"DISABLE_INSTALLATION_CHECKS=1", b"USE_BUILTIN_RIPGREP=0", b"CLAUDE_IOS_SAFE",
-                   b"BUN_JSC_useBaselineJIT=0", b"86400", b"nohup"):
+                   b"BUN_JSC_useBaselineJIT=0", b"86400", b"nohup", b"/var/jb/usr/libexec/claude-code-ios/bin"):
         check(needle in wrapper, "claude wrapper lacks %r" % needle)
 
     # md5sums file agrees with the data tarball

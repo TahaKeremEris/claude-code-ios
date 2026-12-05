@@ -13,9 +13,10 @@ give a byte-identical .deb.
 Inputs
   layout/DEBIAN/*            control file + maintainer scripts
   layout/var/jb/**           files that go to /var/jb (rootless prefix), including the
-                             prebuilt shim dylib (source: shim/, see shim/build.sh);
-                             it is checked against SHIM_SHA256 so that exactly the file
-                             that was tested on the device is shipped
+                             prebuilt shim dylib and the prebuilt `security` stand-in
+                             (sources: shim/, see shim/build.sh); both are checked against
+                             pinned SHA-256 values so that exactly the files that were
+                             tested on the device are shipped
 The package contains no Claude Code bytes and no Node.js: claude-update downloads the
 official build on the device.
 """
@@ -36,12 +37,15 @@ DIST = ROOT / "dist"
 
 SHIM_ARCNAME = "var/jb/usr/share/claude-code-ios/libclaude-ios-shim.dylib"
 SHIM_SHA256 = "6d89c411fb2c7417b5b8e433717bb3ecd2f279b143f3eb2f0c31540a09059c66"
-BINARY_FILES = (SHIM_ARCNAME,)  # the only payload file that may contain non-text bytes
+SECURITY_ARCNAME = "var/jb/usr/libexec/claude-code-ios/bin/security"
+SECURITY_SHA256 = "e406e71f23f3156fd8362515d6788f18b149a36dbeb2c79106a7b08aba49e457"
+PINNED = {SHIM_ARCNAME: SHIM_SHA256, SECURITY_ARCNAME: SECURITY_SHA256}
+BINARY_FILES = tuple(PINNED)  # the only payload files that may contain non-text bytes
 
 DEFAULT_EPOCH = int(datetime.datetime(2026, 12, 5, tzinfo=datetime.timezone.utc).timestamp())
 XZ_PRESET = 7  # 16 MiB dictionary: small result, little memory needed to unpack on a phone
 
-EXEC_DIRS = ("var/jb/usr/bin/",)  # everything here gets 0755
+EXEC_DIRS = ("var/jb/usr/bin/", "var/jb/usr/libexec/claude-code-ios/bin/")  # everything here gets 0755
 OWNER = dict(uid=0, gid=0, uname="root", gname="wheel")
 
 
@@ -76,15 +80,17 @@ def collect_payload():
                 arc = arc[2:]
             data = full.read_bytes()
             if arc in BINARY_FILES:
-                if sha256_bytes(data) != SHIM_SHA256:
+                if sha256_bytes(data) != PINNED[arc]:
                     sys.exit("%s sha256 mismatch:\n  got      %s\n  expected %s\n"
-                             "(if you rebuilt the shim on purpose, update SHIM_SHA256)" % (arc, sha256_bytes(data), SHIM_SHA256))
+                             "(if you rebuilt it on purpose, update the pinned hash here and in tools/verify_deb.py)"
+                             % (arc, sha256_bytes(data), PINNED[arc]))
             elif b"\r" in data:
                 sys.exit("CRLF found in %s; all text files must use LF" % arc)
             mode = 0o755 if arc.startswith(EXEC_DIRS) else 0o644
             items.append((arc, data, mode))
-    if not any(arc == SHIM_ARCNAME for arc, _, _ in items):
-        sys.exit("missing %s" % SHIM_ARCNAME)
+    for need in BINARY_FILES:
+        if not any(arc == need for arc, _, _ in items):
+            sys.exit("missing %s" % need)
     items.sort(key=lambda t: t[0])
     return items
 
