@@ -7,8 +7,9 @@ Anthropic. "Claude" and "Claude Code" are trademarks of Anthropic, PBC.
 What this package contains
 --------------------------
 
-1. The installer scripts (claude, claude-update, segmenter-shim.js,
-   entitlements.plist and the maintainer scripts)
+1. The installer scripts and the shim library (claude, claude-update,
+   retarget_macho.py, libclaude-ios-shim.dylib and its source shim.c in the
+   source repository, entitlements.plist and the maintainer scripts)
 
    Copyright (c) 2026 Taha Kerem Eris
    Released under the MIT License:
@@ -31,23 +32,16 @@ What this package contains
    OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
    SOFTWARE.
 
-2. Node.js 18.20.4 for iOS arm64
-   (/var/jb/usr/local/lib/claude-code-ios/node)
-
-   Node.js is licensed under the MIT License (plus the licences of its bundled
-   third-party components). The full text is in NODE-LICENSE next to this file
-   (copied from https://github.com/nodejs/node/blob/v18.20.4/LICENSE).
-
-   This binary was NOT built by the maintainer of this package. It was taken
-   unmodified from the package "claude-code_2.1.19-1_iphoneos-arm64.deb" of
-   https://github.com/imcynic/claude-code-ios (commit ac29459).
-   SHA-256 of the file as shipped here (before ldid re-signs it on the
-   device): 7cf4013dcbf4a6f5342fb9115838d787c11a431b92e389066fef46b47d2fae1b
-
 What this package does NOT contain
 ----------------------------------
 
-Claude Code itself. It is downloaded from the official npm registry
-(https://registry.npmjs.org/@anthropic-ai/claude-code) when the package is
-installed or when you run claude-update. Claude Code is (c) Anthropic PBC and
-is subject to Anthropic's own terms: https://www.anthropic.com/legal
+Claude Code itself, and any Node.js. The "claude-update" command (run by the
+postinst script, by the daily background check and by you) downloads the official
+Claude Code macOS arm64 build from Anthropic's release server
+(https://downloads.claude.ai/claude-code-releases/), checks its SHA-256 against
+Anthropic's manifest, and adapts it on the device: the Mach-O platform tag is
+changed to iOS, a few imports are redirected to the small shim library above, and
+the result is signed locally with ldid. The build's code is not otherwise modified.
+
+Claude Code is (c) Anthropic PBC and is subject to Anthropic's own terms:
+https://www.anthropic.com/legal

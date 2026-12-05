@@ -1,0 +1,15 @@
+#!/var/jb/bin/sh
+# Claude Code Installer (unofficial): preinst
+# Upgrading from 1.0.x: its claude-update unpacked Claude Code 2.1.112 into a directory dpkg
+# does not know about, which would make dpkg warn that it cannot remove the old directory.
+
+case "$1" in
+    install|upgrade)
+        OLD_LIB="/var/jb/usr/local/lib/claude-code-ios"
+        if [ -d "$OLD_LIB/pkg" ]; then
+            rm -rf "$OLD_LIB/pkg" "$OLD_LIB/pkg.old" "$OLD_LIB"/.install.* 2>/dev/null
+        fi
+        ;;
+esac
+
+exit 0

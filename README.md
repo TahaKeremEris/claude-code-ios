@@ -2,142 +2,133 @@
 
 > **Gayriresmî (unofficial) paket. Anthropic ile hiçbir bağı, onayı veya sponsorluğu yoktur.**
 > "Claude" ve "Claude Code" Anthropic, PBC'nin ticari markalarıdır.
-> Bu paket Claude Code'u **içermez**; kurulum sırasında resmi npm kayıt sunucusundan
-> (`registry.npmjs.org`) indirir.
+> Bu paket Claude Code'u **içermez**: kurulum sırasında Anthropic'in resmi sürüm sunucusundan
+> (`downloads.claude.ai`) macOS arm64 sürümünü indirir ve cihazın üzerinde iOS için uyarlar.
 
-Paket kimliği: `dev.tahakerem.claude-code-installer` · Sürüm: `1.0.0` (kurucu sürümü; Claude Code sürümünden bağımsız)
-Mimari: `iphoneos-arm64` (rootless, `/var/jb`) · Hedef: iOS 15.x ve üstü (Dopamine, palera1n rootless vb.)
+Paket kimliği: `dev.tahakerem.claude-code-installer` · Sürüm: `2.0.0` (kurucu sürümü; Claude Code sürümünden bağımsız)
+Mimari: `iphoneos-arm64` (rootless, `/var/jb`) · Hedef: iOS 15.x ve üstü
+Test edilen: iPhone 13, iOS 15.1.1, Dopamine. Başka cihaz/jailbreak denenmedi.
 
 Repo: <https://repo.tahakerem.dev/>
 
 ## Türkçe
 
-### Bu paket ne yapar?
+### Nasıl çalışır?
 
-Jailbreak'li iPhone'da `claude` komutunu çalıştırır:
+2.0.0, 1.0.0'dan farklı olarak Node.js ve eski 2.1.112 sürümünü kullanmaz; Anthropic'in **güncel yerel (native) Claude Code**
+sürümünü çalıştırır. Paketin kendisi yalnızca ~20 KB'tır; içinde Claude Code yoktur.
 
-1. Paket kurulurken (`postinst`) ve `claude-update` komutuyla,
-   `@anthropic-ai/claude-code` **2.1.112** sürümünü resmi npm kaydından indirir,
-   **SHA-512** özetini paketin içine gömülü değerle karşılaştırır (uyuşmazsa hiçbir şey kurmaz) ve açar.
-2. Pakete dahil iOS Node.js 18.20.4 ikilisini `ldid` ile JIT yetkileriyle imzalar.
-3. `claude` betiği ortamı hazırlayıp Claude Code'u bu Node ile başlatır
-   (V8 bayrakları, otomatik güncellemenin kapatılması, sistem `ripgrep`'i, `Intl.Segmenter` yedeği).
+`claude-update` (kurulum sırasında `postinst` ve sonra her gün arka planda çalışır):
 
-### Neden tam olarak 2.1.112?
+1. Kanalın (varsayılan `stable`) işaret ettiği sürümü sorar: `https://downloads.claude.ai/claude-code-releases/stable`
+2. `manifest.json` / `manifest.zst.json` dosyasından `darwin-arm64` sürümünün SHA-256 özetini okur,
+   `zstd` ile sıkıştırılmış sürümü (~130 MB; yoksa ham ~400 MB) indirir, özeti **doğrular** (uyuşmazsa hiçbir şey kurmaz).
+3. `retarget_macho.py --ios-shims` ile Mach-O platform etiketini macOS'tan iOS'a çevirir, imzasını söker ve
+   iOS 15'te bulunmayan birkaç içe aktarımı (`pthread_jit_*`, `__clear_cache`, `ubrk_clone`, `mmap`/`mach_vm_protect` MAP_JIT farkları,
+   `dlopen` framework yolları, FSEvents) küçük bir kütüphaneye (`libclaude-ios-shim.dylib`, kaynağı `shim/shim.c`) yönlendirir.
+4. `ldid` ile JIT yetkileriyle (`entitlements.plist`) imzalar; shim kütüphanesi ikilinin yanına konur.
+5. **Kendi kendine test**: `claude --version` beklenen sürümü yazmalı, oturumsuz `claude -p hi` çökmeden giriş denetimine ulaşmalı.
+6. Başarılıysa yeni sürümü atomik olarak devreye alır ve eskisini siler (disk dar). Test başarısızsa **çalışan sürüm yerinde kalır**.
 
-Claude Code 2.1.113 (17 Nisan 2026) sürümünden itibaren npm paketinde JavaScript yok;
-yalnızca macOS / Linux / Windows için derlenmiş yerel (native) programlar var.
-iOS için böyle bir yapı yok ve çalışmaz. **2.1.112, düz JavaScript (`cli.js`) olarak yayımlanan son sürümdür**
-(`engines.node >= 18`). Bu yüzden:
-
-* paket yalnızca bu sürümü kurar, `claude-update` hiçbir zaman daha yenisini indirmez,
-* `claude` betiği `DISABLE_AUTOUPDATER=1` ayarlar ve `claude update` / `claude install` komutlarını engeller
-  (yoksa Claude Code kendini iOS'ta çalışmayan bir sürüme güncellemeye çalışabilir).
-
-Sonuç: Claude Code'un yeni özelliklerini almazsınız. Anthropic sunucu tarafında eski istemcileri bir gün
-reddederse bu paket çalışmaz hale gelir; buna karşı yapılabilecek bir şey yok.
+Her şey `mobile` kullanıcısının dizininde durur ve root gerekmeden güncellenir:
+`/var/jb/var/mobile/.local/share/claude-code-ios/versions/<sürüm>/{claude,libclaude-ios-shim.dylib}`
+(`claude-update` root olarak çalıştırılırsa kendini `mobile` olarak yeniden başlatır).
 
 ### Kurulum
 
 1. Sileo / Zebra'da `https://repo.tahakerem.dev/` kaynağını ekleyin.
-2. **Claude Code Installer (unofficial)** paketini kurun. İnternet gerekir (yaklaşık 18 MB indirme).
-   İndirme başarısız olursa paket yine kurulur; internet gelince root olarak `claude-update` çalıştırın.
-3. Terminalde (NewTerm vb.) `claude` yazın. Komut bulunamazsa `/var/jb/usr/local/bin` dizinini `PATH`'inize ekleyin:
-   `export PATH="/var/jb/usr/local/bin:$PATH"`
+2. **Claude Code Installer (unofficial)** paketini kurun. İnternet gerekir (yaklaşık 130 MB indirme; kurulum sırasında
+   yaklaşık 700 MB boş yer gerekir, yetmezse açık bir hata mesajı verir). İndirme başarısız olursa paket yine kurulur;
+   internet gelince `claude-update` çalıştırın.
+3. Terminalde `claude` yazın.
+4. 1.0.0'dan yükseltirken eski Node tabanlı kurulum (`/var/jb/usr/local/lib/claude-code-ios`, `/var/jb/usr/local/bin/claude*`) otomatik silinir.
 
-Eski `com.anthropic.claude-code` (imcynic) paketi kuruluysa bu paket onu `Conflicts/Replaces` ile değiştirir.
+Bağımlılıklar: `python3`, `ldid`, `curl`, `ca-certificates`, `coreutils`, `zstd`, `dash`, `bash`, `ripgrep` (hepsi Procursus'ta var); önerilen: `git`.
 
-### Giriş (kimlik doğrulama)
+### Komutlar ve güncelleme kanalı
 
-Bu pakette kendi OAuth betiği **yoktur**. Claude Code'un kendi girişi kullanılır:
+| Komut | Ne yapar |
+| --- | --- |
+| `claude` | Claude Code'u başlatır (aşağıdaki ortam ayarlarıyla). |
+| `claude-update` | Kanalın son sürümüne günceller (aynıysa "already up to date"). |
+| `claude-update --latest` | `latest` kanalına geçer (kalıcı) ve günceller. |
+| `claude-update --stable` | `stable` kanalına (varsayılan) döner. Gerekirse sürüm düşürür. |
+| `claude-update --channel 2.1.332` | Belirli bir sürüme sabitler. |
+| `claude-update --force` | Aynı sürümü yeniden indirip kurar (onarım). |
+| `claude-update --keep-old` / `--rollback` | Eski sürümü saklar / ona geri döner (varsayılan olarak eski sürüm silinir). |
+| `claude-update --raw` | zstd kullanmadan ham sürümü indirir. |
+| `claude-update --auto off` / `on` | Günlük arka plan denetimini kapatır / açar. |
+| `claude-update --status` | Kurulu sürüm, kanal, son denetim. |
 
-* `claude` çalıştırıp `/login` yazın (adres gösterilir; tarayıcıda açıp çıkan kodu yapıştırırsınız), ya da
-* `ANTHROPIC_API_KEY` ortam değişkenini ayarlayın.
+Kanal ayarı `~/.config/claude-code-ios/channel` dosyasındadır (`stable`, `latest` veya bir sürüm). `CLAUDE_IOS_CHANNEL` bir kerelik geçersiz kılar.
 
-(`claude setup-token` de Claude Code'un kendi komutudur; kapsamı için Anthropic belgelerine bakın.)
+**Otomatik güncelleme:** `claude`, en fazla 24 saatte bir `claude-update --quiet` komutunu arka planda başlatır
+(kilit dosyası ile tek kopya, günlük: `~/.cache/claude-code-ios/update.log`) ve hemen çalışmaya devam eder; başlangıcı hiç bekletmez.
+Yeni sürüm bir sonraki açılışta kullanılır. Kapatmak için `claude-update --auto off` veya `CLAUDE_IOS_NO_UPDATE=1`.
+Claude Code'un kendi güncelleyicisi kapalıdır (`DISABLE_AUTOUPDATER=1`); `claude update|upgrade|install` engellenir ve `claude-update`'e yönlendirir.
 
-### Komutlar
+### Güvenli mod
 
-| Komut | Açıklama |
-|---|---|
-| `claude` | Claude Code'u başlatır |
-| `sudo claude-update` | Kurulumu onarır / yeniden kurar (`--force`, `--status`, `--tarball DOSYA`) |
+Claude Code çökerse JIT katmanlarını kapatın (yalnızca yorumlayıcı; yavaş ama bellek hilelerine ihtiyaç duymaz):
 
-### Ortam değişkenleri (isteğe bağlı)
+```sh
+CLAUDE_IOS_SAFE=1 claude          # BUN_JSC_useBaselineJIT/DFGJIT/FTLJIT/RegExpJIT=0
+CLAUDE_IOS_SAFE=1 claude-update --force   # güncelleme öz testini de bu bayraklarla yapar
+```
 
-| Değişken | Etki |
-|---|---|
-| `CLAUDE_IOS_JITLESS=1` | `node --jitless` ile başlatır (yavaş; JIT yetkisi gerekmez; WebAssembly özellikleri çalışmayabilir) |
-| `CLAUDE_IOS_V8_FLAGS="..."` | Varsayılan V8 bayraklarını tamamen değiştirir |
-| `CLAUDE_IOS_NATIVE_SEGMENTER=1` | Yedek `Intl.Segmenter` yerine Node'un kendisini kullanır |
+### Oturum açma ve kimlik bilgileri
 
-### Bağımlılıklar (Procursus, rootless, cfver 1800 = iOS 15)
+* `/login` bir tarayıcı oturumu ister; iOS'ta terminalden tarayıcı açılamaz. Alternatifler: başka bir cihazda `claude setup-token`
+  ile jeton üretip `CLAUDE_CODE_OAUTH_TOKEN` olarak vermek, ya da `ANTHROPIC_API_KEY` ayarlamak. (`/login`'in yazdığı bağlantıyı Safari'de
+  açıp kodu yapıştırma yolu bu cihazda denenmedi.)
+* macOS Anahtar Zinciri (`security` komutu) iOS'ta yok. Claude Code bu durumda kimlik bilgilerini otomatik olarak
+  `~/.claude/.credentials.json` dosyasına (düz metin, `0600`) yazar. Okuma ve silme (`claude auth logout`) bu cihazda doğrulandı;
+  yazma yolu kodda var ama gerçek bir girişle denenmedi. `claude doctor` "macOS Keychain is not writable" uyarısı verir; bu beklenen bir uyarıdır.
 
-`firmware (>= 15.0)`, `dash`, `bash`, `coreutils`, `curl`, `ca-certificates`, `tar`, `gzip`, `grep`, `ldid`, `ripgrep`.
-Önerilen: `git`, `zsh`. Procursus'un iOS 15 rootless dizininde **`nodejs` paketi yoktur** (yalnızca `npm`, o da `nodejs`'e
-bağlı); bu yüzden Node bu pakete dahil edilmiştir.
+### Bilinen sınırlar
 
-### Pakete dahil Node.js hakkında (önemli)
-
-* `/var/jb/usr/local/lib/claude-code-ios/node`: Node.js **v18.20.4**, iOS arm64. Lisans: MIT (`NODE-LICENSE`, v18.20.4 etiketinden).
-* **Bu ikili bu projede derlenmedi.** `imcynic/claude-code-ios` deposundaki `claude-code_2.1.19-1_iphoneos-arm64.deb`
-  paketinden değiştirilmeden alındı (commit `ac29459`; deb SHA-256 `798457c0553e5686fb4d06f030208d8dbbe47247f61daaa457a82947b677e4be`).
-  Kimin, nasıl derlediğini doğrulayamıyorum; resmi nodejs.org derlemesi değildir (resmi iOS derlemesi yoktur).
-* Dosya SHA-256 (cihazda `ldid` imzalamadan önce): `7cf4013dcbf4a6f5342fb9115838d787c11a431b92e389066fef46b47d2fae1b`
-* İnceleme sonuçları: Mach-O 64-bit arm64, `LC_BUILD_VERSION` platform iOS, minos 13.0 (SDK 16.2), şifreli değil,
-  yalnızca `/usr/lib/libSystem.B.dylib` ve `/usr/lib/libc++.1.dylib` bağlı (ikisi de stok iOS'ta var),
-  small-icu (ICU 74) derlemesi, içinde Anthropic/Claude/kullanıcı izi yok.
-  `/var/jb/...` yolları yalnızca derleyici hata ayıklama dizgeleridir (Procursus clang ile derlenmiş).
-* İmza yetkileri: `layout/var/jb/usr/local/lib/claude-code-ios/entitlements.plist`.
+* **Özyinelemeli `fs.watch` çalışmaz (hiç tetiklenmez):** iOS'ta FSEvents yok; shim bu çağrıları boş kabuklarla karşılar. Dosya izleme tabanlı özellikler değişiklikleri görmez.
+* **Dopamine'a özel:** shim, süreci `CS_DEBUGGED` yapmak için Dopamine'ın `jbclient_platform_set_process_debugged` çağrısını kullanır
+  (yeni yazılan JIT sayfalarını çalıştırabilmek için). Başka jailbreak'lerde bu sembol yoksa yok sayılır ve JIT çalışmayabilir; `CLAUDE_IOS_SAFE=1` deneyin.
+* `mmap(MAP_JIT)` bu çekirdekte reddediliyor; shim düz bellek verip `mprotect` ile RW/RX arasında geçiş yapıyor ve eşzamanlı JIT'i kapatıyor (`BUN_JSC_useConcurrentJIT=0`, WebAssembly JIT yok).
+* Eşzamanlı arka plan güncellemesi sırasında açık duran eski bir `claude` oturumunun ikilisi silinir; o oturum çalışmaya devam eder ama kendi yolundan yeni süreç (`process.execPath`) başlatması başarısız olabilir. Oturumu yeniden başlatın.
+* Anthropic'in manifest imzası (`manifestSignatureEnforcement`) doğrulanmıyor; yalnızca manifest'teki SHA-256 denetlenir (HTTPS üzerinden).
+* Arama için sistem `ripgrep`'i kullanılır (`USE_BUILTIN_RIPGREP=0`), 400 MB'lık ikiliyi her aramada yeniden başlatmamak için.
+* Anthropic yerel sürümün yapısını değiştirirse `retarget_macho.py` / shim güncellenene kadar `claude-update` yeni sürümü **kurmaz** (öz test başarısız olur), çalışan sürüm yerinde kalır.
 
 ### Kaldırma
 
-Sileo/Zebra'dan kaldırın. `prerm/postrm` indirilen Claude Code dosyalarını siler.
-`~/.claude` ve `~/.claude.json` (giriş bilgileri, ayarlar) **silinmez**.
+`dpkg -r` / Sileo'dan kaldırma, indirilen Claude Code'u (`~/.local/share/claude-code-ios`) siler. `~/.claude`, `~/.claude.json` (girişiniz, ayarlarınız) **silinmez**.
+`purge` ayrıca kanal ayarını ve önbelleği/günlüğü siler.
 
-### Sorun giderme
+### Kaynaktan derleme
 
-* `claude: Claude Code is not installed yet` → root olarak `claude-update` çalıştırın.
-* Node hemen çöküyor / `Killed: 9` → `sudo claude-update --force` (yeniden imzalar), olmazsa `CLAUDE_IOS_JITLESS=1 claude`.
-* Metin genişliği/imleç sorunları → `CLAUDE_IOS_NATIVE_SEGMENTER=1` deneyin ya da yedek segmenter'ı olduğu gibi bırakın.
-* Dosya arama (Grep/Glob) çalışmıyor → `rg --version` çalışmalı. Procursus'taki ripgrep eski bir sürümdür (12.1.1); bazı bayraklar eksik olabilir.
-
-### Doğrulanamayanlar
-
-Bu paket Windows'ta derlendi ve betikler Git Bash'te, Node 24'te sınandı; **gerçek bir iOS 15.1 cihazında denenmedi.**
-Özellikle şunlar cihazda doğrulanmadı: `ldid` imzası ve JIT yetkilerinin kabulü, V8 bayraklarının bu Node'da kabulü,
-Node'un `/tmp` olmadan çalışması, `ripgrep 12.1.1`'in Claude Code 2.1.112 ile uyumu, Anthropic'in eski istemciyi kabul etmesi.
-
-### Derleme
-
-```
-python build.py --verify
+```sh
+python build.py --verify       # dist/dev.tahakerem.claude-code-installer_2.0.0_iphoneos-arm64.deb (tekrarlanabilir)
+python -I tools/verify_deb.py dist/*.deb
+python -I tools/repo_add.py --repo D:/tahakerem.dev/repo --deb dist/*.deb
 ```
 
-Yalnızca Python 3.8+ standart kütüphanesi gerekir. `vendor/node` dosyası gerekir (bkz. `vendor/README.md`);
-SHA-256 eşleşmezse derleme durur. Çıktı: `dist/dev.tahakerem.claude-code-installer_1.0.0_iphoneos-arm64.deb`
-(zaman damgaları sabit, aynı girdiden aynı baytlar çıkar). `--verify` .deb'i ayrı bir okuyucuyla açıp
-üyeleri, izinleri (betikler/ikililer 0755), uid/gid 0, `/var/jb` altında olma ve control alanlarını denetler.
-
-### Lisans
-
-Bu depodaki betikler: MIT (`LICENSE`). Node.js: MIT. Claude Code: Anthropic PBC; pakete dahil değildir,
-Anthropic'in kendi koşulları geçerlidir.
-
----
+`shim/shim.c` kaynak koddur; `layout/.../libclaude-ios-shim.dylib` cihazda test edilmiş derlenmiş hâlidir (SHA-256 `build.py` içinde sabit).
+`shim/build.sh` (zig gerekir) yeniden derler; zig çıktıya her seferinde yeni bir UUID/imza gömdüğü için bayt bayt aynı olmaz.
 
 ## English (short)
 
-**Unofficial. Not affiliated with, endorsed by or sponsored by Anthropic.** This package does **not** contain
-Claude Code. On install (and via `claude-update`) it downloads `@anthropic-ai/claude-code` **2.1.112** from the official
-npm registry, verifies a hardcoded SHA-512 and unpacks it.
+**Unofficial. Not affiliated with, endorsed by or sponsored by Anthropic.** The package (~20 KB) contains no Claude Code and no Node.js.
 
-* Why 2.1.112: it is the last release that is plain JavaScript (`cli.js`, Node >= 18). From 2.1.113 on, npm ships only
-  native binaries for macOS/Linux/Windows, which cannot run on iOS. The wrapper sets `DISABLE_AUTOUPDATER=1` and blocks
-  `claude update/install` so it never tries to move to such a build.
-* Runtime: Procursus has no `nodejs` for rootless iOS 15 (only `npm`, which needs it), so an iOS arm64 Node.js 18.20.4
-  (MIT) is bundled. It was **not built by this project**; it comes unmodified from imcynic/claude-code-ios 2.1.19
-  (sha256 `7cf4013d...fae1b`). Mach-O arm64, iOS minos 13.0, links only libSystem and libc++.
-* Auth: Claude Code's own `/login` (or `ANTHROPIC_API_KEY`). No custom OAuth code in this package.
-* Rootless only (`/var/jb`), `Depends: firmware (>= 15.0)`; designed for iOS 15.x (tested only off-device).
-* Build: `python build.py --verify` (needs `vendor/node`, see `vendor/README.md`).
+2.0.0 runs the **current native Claude Code** on rootless iOS 15+. `claude-update` downloads the official `darwin-arm64` build from
+`downloads.claude.ai/claude-code-releases/{stable|latest}` (zstd variant if `zstd` is installed), verifies its SHA-256 against Anthropic's
+manifest, retargets the Mach-O to iOS 15 (`retarget_macho.py --ios-shims`), redirects a few missing imports to a small shim dylib
+(`shim/shim.c`), signs with `ldid` (JIT entitlements), self-tests it (`--version`; `-p hi` without login must reach the auth check) and swaps it in
+atomically, deleting the old copy. A build that fails the self-test is never installed.
+
+* Default channel `stable`; `claude-update --latest` / `--stable` / `--channel X.Y.Z` switch (saved in `~/.config/claude-code-ios/channel`).
+  `--force` reinstalls, `--keep-old` + `--rollback` keep/restore the previous copy, `--status` shows state.
+* `claude` starts a background `claude-update --quiet` at most once per 24 h (lock file, log in `~/.cache/claude-code-ios/update.log`) and never waits for it.
+  Opt out: `claude-update --auto off` or `CLAUDE_IOS_NO_UPDATE=1`.
+* Safe mode: `CLAUDE_IOS_SAFE=1 claude` disables all JIT tiers (interpreter only).
+* Login: `/login` needs a browser; use `claude setup-token` elsewhere (`CLAUDE_CODE_OAUTH_TOKEN`) or `ANTHROPIC_API_KEY`. Without the macOS keychain,
+  credentials fall back to `~/.claude/.credentials.json` (read/delete verified on the device; write path untested).
+* Known limits: recursive `fs.watch` never fires (no FSEvents on iOS); the shim calls a Dopamine-specific API (`jbclient_platform_set_process_debugged`, CS_DEBUGGED)
+  and was only tested on an iPhone 13 / iOS 15.1.1 / Dopamine; Anthropic's manifest signature is not verified (only the SHA-256 over HTTPS).
+* Removing the package deletes the downloaded build; `~/.claude*` is never touched.

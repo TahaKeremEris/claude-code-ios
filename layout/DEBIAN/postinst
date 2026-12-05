@@ -1,19 +1,38 @@
 #!/var/jb/bin/sh
 # Claude Code Installer (unofficial): postinst
-# Signs the bundled Node.js and downloads Claude Code from the npm registry.
-# A failed download must not leave the package half-configured, so this never
-# returns an error; run `claude-update` later if the download did not work.
+# Removes what version 1.x left behind, then lets claude-update download the official
+# Claude Code build, adapt it for iOS and sign it. A failed download must never leave the
+# package half-configured, so this never returns an error: run `claude-update` later.
 
 case "$1" in
     configure) ;;
     *) exit 0 ;;
 esac
 
-PATH="/var/jb/usr/local/bin:/var/jb/usr/bin:/var/jb/bin:/var/jb/usr/sbin:/var/jb/sbin:$PATH"
+PATH="/var/jb/usr/local/bin:/var/jb/usr/bin:/var/jb/bin:/var/jb/usr/sbin:/var/jb/sbin:/usr/bin:/bin:$PATH"
 export PATH
 
-if [ -x /var/jb/usr/local/bin/claude-update ]; then
-    /var/jb/usr/local/bin/claude-update --from-postinst
+# --- leftovers of 1.0.x (Node.js + claude-code 2.1.112 from npm) -----------------------
+OLD_LIB="/var/jb/usr/local/lib/claude-code-ios"
+for f in /var/jb/usr/local/bin/claude /var/jb/usr/local/bin/claude-update; do
+    # only our own old scripts; /var/jb/usr/local/bin comes before /var/jb/usr/bin in PATH
+    if [ -f "$f" ] && grep -q "Claude Code Installer (unofficial)" "$f" 2>/dev/null; then
+        rm -f "$f"
+    fi
+done
+if [ -d "$OLD_LIB" ]; then
+    echo "Claude Code Installer: removing the old Node.js based installation ($OLD_LIB)"
+    rm -rf "$OLD_LIB"
+fi
+
+# --- first install / repair --------------------------------------------------------------
+UPDATER="/var/jb/usr/bin/claude-update"
+if [ -x "$UPDATER" ]; then
+    echo "Claude Code Installer: downloading the official Claude Code build and adapting it for iOS."
+    echo "This needs an internet connection and takes a few minutes (about 130-400 MB)."
+    if ! "$UPDATER" --from-postinst; then
+        echo "Claude Code Installer: the first download did not finish. Connect to the internet and run: claude-update"
+    fi
 fi
 
 exit 0

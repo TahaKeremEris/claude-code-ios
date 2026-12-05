@@ -1,16 +1,20 @@
 #!/usr/bin/env python3
 """Reads a .deb back (independent of build.py) and checks what dpkg/Sileo care about.
 
-    python -I tools/verify_deb.py dist/dev.tahakerem.claude-code-installer_1.0.0_iphoneos-arm64.deb
+    python -I tools/verify_deb.py dist/dev.tahakerem.claude-code-installer_2.0.0_iphoneos-arm64.deb
 """
 import hashlib
 import io
 import lzma
+import shutil
 import struct
+import subprocess
 import sys
 import tarfile
 
-NODE_SHA256 = "7cf4013dcbf4a6f5342fb9115838d787c11a431b92e389066fef46b47d2fae1b"
+SHIM_SHA256 = "6d89c411fb2c7417b5b8e433717bb3ecd2f279b143f3eb2f0c31540a09059c66"
+SHARE = "./var/jb/usr/share/claude-code-ios/"
+MAX_FILE_SIZE = 200 * 1024  # this package must stay tiny: it ships no Claude Code and no Node.js
 problems = []
 
 
@@ -37,6 +41,16 @@ def open_tar(name, data):
     if name.endswith(".xz"):
         data = lzma.decompress(data)
     return tarfile.open(fileobj=io.BytesIO(data), mode="r:")
+
+
+def sh_syntax(name, body):
+    """`sh -n` on the script, if a POSIX sh exists on this machine."""
+    sh = shutil.which("dash") or shutil.which("sh")
+    if not sh:
+        print("  (no sh found, skipping syntax check of %s)" % name)
+        return
+    r = subprocess.run([sh, "-n"], input=body, capture_output=True)
+    check(r.returncode == 0, "%s: sh -n failed: %s" % (name, r.stderr.decode(errors="replace").strip()))
 
 
 def main(path):
@@ -69,12 +83,16 @@ def main(path):
         if ti.isfile():
             cfiles[ti.name.lstrip("./")] = ctrl.extractfile(ti).read()
         check(ti.uid == 0 and ti.gid == 0, "control member %s not owned by 0:0" % ti.name)
-    for s in ("postinst", "prerm", "postrm"):
+    for s in ("preinst", "postinst", "prerm", "postrm"):
         check(s in cfiles, "%s missing" % s)
         ti = ctrl.getmember("./" + s)
         check(ti.mode == 0o755, "%s mode is %o, want 755" % (s, ti.mode))
         check(cfiles[s].startswith(b"#!/var/jb/bin/sh\n"), "%s shebang" % s)
         check(b"\r" not in cfiles[s], "%s has CR" % s)
+        sh_syntax(s, cfiles[s])
+    check(b"/var/jb/usr/local/lib/claude-code-ios" in cfiles["postinst"], "postinst must clean up the 1.x install")
+    check(cfiles["postinst"].rstrip().endswith(b"exit 0"), "postinst must end with exit 0 (a failed download must not fail dpkg)")
+    check(b"claude-code-ios" in cfiles["prerm"] and b"rm -rf" in cfiles["prerm"], "prerm must delete the downloaded build")
 
     control = cfiles["control"].decode("utf-8")
     print("\ncontrol file:\n" + "\n".join("  " + l for l in control.splitlines()))
@@ -84,9 +102,15 @@ def main(path):
             k, v = line.split(":", 1)
             fields[k.strip()] = v.strip()
     for k, want in (("Package", "dev.tahakerem.claude-code-installer"), ("Architecture", "iphoneos-arm64"),
-                    ("Conflicts", "com.anthropic.claude-code"), ("Replaces", "com.anthropic.claude-code")):
+                    ("Conflicts", "com.anthropic.claude-code"), ("Replaces", "com.anthropic.claude-code"),
+                    ("Maintainer", "Taha Kerem Eris")):
         check(fields.get(k) == want, "%s = %r, want %r" % (k, fields.get(k), want))
+    check(control.isascii(), "control must be plain ASCII")
+    deps = [d.strip().split(" ")[0] for d in fields.get("Depends", "").split(",")]
     check("firmware (>= 15.0)" in fields.get("Depends", ""), "Depends must contain firmware (>= 15.0)")
+    for d in ("python3", "ldid", "curl", "ca-certificates", "coreutils", "zstd", "dash", "bash", "ripgrep"):
+        check(d in deps, "Depends must contain %s" % d)
+    check("node" not in deps, "Node.js must not be a dependency any more")
     check("unofficial" in control.lower() and "not affiliated" in control.lower(), "description must say unofficial / not affiliated")
 
     print("\ndata.tar:")
@@ -97,27 +121,47 @@ def main(path):
         check(ti.uid == 0 and ti.gid == 0, "%s not owned by 0:0" % ti.name)
         check(ti.name in (".", "./", "./var", "./var/jb") or ti.name.startswith("./var/jb/"), "%s is outside /var/jb (rootless)" % ti.name)
         check(ti.isdir() or ti.isfile(), "%s is neither file nor directory" % ti.name)
+        check("/usr/local/" not in ti.name, "%s: nothing may go to /var/jb/usr/local any more" % ti.name)
         if ti.isfile():
             body = data.extractfile(ti).read()
             paths[ti.name] = (ti, body)
             md5s[ti.name[2:]] = hashlib.md5(body).hexdigest()
-            if not ti.name.endswith("/node"):
+            check(len(body) <= MAX_FILE_SIZE, "%s is %d bytes; this package must not ship big binaries" % (ti.name, len(body)))
+            if ti.name != SHARE + "libclaude-ios-shim.dylib":
                 check(b"\r" not in body, "%s has CR" % ti.name)
 
-    for p in ("./var/jb/usr/local/bin/claude", "./var/jb/usr/local/bin/claude-update",
-              "./var/jb/usr/local/lib/claude-code-ios/node"):
+    for p in ("./var/jb/usr/bin/claude", "./var/jb/usr/bin/claude-update"):
         check(p in paths and paths[p][0].mode == 0o755, "%s must exist with mode 755" % p)
-    for p in ("./var/jb/usr/local/lib/claude-code-ios/segmenter-shim.js",
-              "./var/jb/usr/local/lib/claude-code-ios/entitlements.plist"):
-        check(p in paths and paths[p][0].mode == 0o644, "%s must exist with mode 644" % p)
-    for p in ("claude", "claude-update"):
-        check(paths["./var/jb/usr/local/bin/" + p][1].startswith(b"#!/var/jb/bin/sh\n"), "%s shebang" % p)
-    check(any(k.endswith("/NODE-LICENSE") for k in paths), "Node.js LICENSE missing")
+        check(p in paths and paths[p][1].startswith(b"#!/var/jb/bin/sh\n"), "%s shebang" % p)
+        if p in paths:
+            sh_syntax(p, paths[p][1])
+    for p in ("retarget_macho.py", "entitlements.plist", "libclaude-ios-shim.dylib"):
+        check(SHARE + p in paths and paths[SHARE + p][0].mode == 0o644, "%s%s must exist with mode 644" % (SHARE, p))
+    check("./var/jb/usr/share/doc/dev.tahakerem.claude-code-installer/copyright" in paths, "copyright missing")
 
-    node = paths["./var/jb/usr/local/lib/claude-code-ios/node"][1]
-    check(hashlib.sha256(node).hexdigest() == NODE_SHA256, "node sha256 differs from the expected one")
-    magic, cputype = struct.unpack("<II", node[:8])
-    check(magic == 0xFEEDFACF and cputype == 0x0100000C, "node is not a 64-bit arm64 Mach-O")
+    # the shim: exactly the tested file, arm64 Mach-O dylib
+    shim = paths[SHARE + "libclaude-ios-shim.dylib"][1]
+    check(hashlib.sha256(shim).hexdigest() == SHIM_SHA256, "shim sha256 differs from the tested one")
+    magic, cputype, _sub, filetype = struct.unpack("<IIII", shim[:16])
+    check(magic == 0xFEEDFACF and cputype == 0x0100000C and filetype == 6, "shim is not a 64-bit arm64 Mach-O dylib")
+
+    # the Python helper must at least compile (the device has Python 3.9)
+    try:
+        compile(paths[SHARE + "retarget_macho.py"][1], "retarget_macho.py", "exec")
+    except SyntaxError as e:
+        check(False, "retarget_macho.py does not compile: %s" % e)
+    ents = paths[SHARE + "entitlements.plist"][1]
+    for key in (b"dynamic-codesigning", b"get-task-allow", b"com.apple.private.security.no-sandbox", b"platform-application"):
+        check(key in ents, "entitlements.plist lacks %s" % key.decode())
+
+    # the updater must verify checksums and never install a build that fails its self-test
+    upd = paths["./var/jb/usr/bin/claude-update"][1]
+    for needle in (b"sha256sum", b"manifest.json", b"--ios-shims", b"ldid", b"darwin-arm64", b"smoke", b"downloads.claude.ai"):
+        check(needle in upd, "claude-update lacks %r" % needle)
+    wrapper = paths["./var/jb/usr/bin/claude"][1]
+    for needle in (b"DISABLE_AUTOUPDATER=1", b"DISABLE_INSTALLATION_CHECKS=1", b"USE_BUILTIN_RIPGREP=0", b"CLAUDE_IOS_SAFE",
+                   b"BUN_JSC_useBaselineJIT=0", b"86400", b"nohup"):
+        check(needle in wrapper, "claude wrapper lacks %r" % needle)
 
     # md5sums file agrees with the data tarball
     listed = dict(reversed(l.split("  ", 1)) for l in cfiles["md5sums"].decode().splitlines())

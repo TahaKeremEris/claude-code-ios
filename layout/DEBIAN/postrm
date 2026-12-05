@@ -1,20 +1,19 @@
 #!/var/jb/bin/sh
 # Claude Code Installer (unofficial): postrm
 
-LIB="/var/jb/usr/local/lib/claude-code-ios"
+ROOT="/var/jb/var/mobile/.local/share/claude-code-ios"
+CACHE_DIR="/var/jb/var/mobile/.cache/claude-code-ios"
+CONF_DIR="/var/jb/var/mobile/.config/claude-code-ios"
 
 case "$1" in
-    remove|purge|abort-install)
-        rm -rf "$LIB/pkg" "$LIB/pkg.old" "$LIB"/.install.*
-        rmdir "$LIB" 2>/dev/null
+    remove|abort-install)
+        rm -rf "$ROOT"
         ;;
-esac
-
-case "$1" in
     purge)
-        # Only our own scratch directory. Your Claude Code login and settings
-        # (~/.claude, ~/.claude.json) are NOT touched.
-        rm -rf /var/mobile/.cache/claude-code-ios
+        rm -rf "$ROOT"
+        # Only this package's own scratch, log and settings directories.
+        # Your Claude Code login and settings (~/.claude, ~/.claude.json) are NOT touched.
+        rm -rf "$CACHE_DIR" "$CONF_DIR"
         ;;
 esac
 

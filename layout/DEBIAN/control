@@ -1,27 +1,27 @@
 Package: dev.tahakerem.claude-code-installer
 Name: Claude Code Installer (unofficial)
-Version: 1.0.0
+Version: 2.0.0
 Architecture: iphoneos-arm64
-Maintainer: Taha Kerem Eriş
-Author: Taha Kerem Eriş
+Maintainer: Taha Kerem Eris
+Author: Taha Kerem Eris
 Section: Development
 Priority: optional
-Depends: firmware (>= 15.0), dash, bash, coreutils, curl, ca-certificates, tar, gzip, grep, ldid, ripgrep
-Recommends: git, zsh
+Depends: firmware (>= 15.0), python3, ldid, curl, ca-certificates, coreutils, zstd, dash, bash, ripgrep
+Recommends: git
 Conflicts: com.anthropic.claude-code
 Replaces: com.anthropic.claude-code
-Description: Installer for Claude Code 2.1.112 on iOS 15+ (unofficial)
+Description: Official Claude Code for iOS 15+ rootless, adapted on-device (unofficial)
  UNOFFICIAL. Not affiliated with, endorsed by or sponsored by Anthropic.
  .
  Installs the "claude" command for rootless jailbreaks (iOS 15 and later).
- This package does not contain Claude Code. When it is installed it
- downloads Claude Code 2.1.112 from the official npm registry
- (@anthropic-ai/claude-code), verifies its SHA-512 and unpacks it, so you
- get it directly from Anthropic under Anthropic's terms.
+ This package does not contain Claude Code. It downloads the official
+ Claude Code macOS arm64 build from Anthropic's release server, verifies its
+ SHA-256 against Anthropic's manifest and adapts it on the device so it runs
+ on iOS (platform tag, a small shim library, ldid signature).
  .
- 2.1.112 is the last Claude Code release written in plain JavaScript;
- newer releases are native programs that cannot run on iOS.
+ "claude-update" installs and updates the stable (default) or latest channel;
+ a once-a-day background check keeps it current. A new build that fails its
+ self-test is never installed.
  .
- Bundles an iOS build of Node.js 18.20.4 (MIT licence) and a small
- Intl.Segmenter replacement. Log in with /login inside Claude Code,
- or set ANTHROPIC_API_KEY.
+ Tested on an iPhone 13 with iOS 15.1.1 and Dopamine. Log in with /login
+ inside Claude Code, "claude setup-token", or set ANTHROPIC_API_KEY.

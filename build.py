@@ -12,9 +12,12 @@ give a byte-identical .deb.
 
 Inputs
   layout/DEBIAN/*            control file + maintainer scripts
-  layout/var/jb/**           files that go to /var/jb (rootless prefix)
-  vendor/node                the iOS Node.js 18.20.4 binary (not in git, see
-                             vendor/README.md); checked against NODE_SHA256
+  layout/var/jb/**           files that go to /var/jb (rootless prefix), including the
+                             prebuilt shim dylib (source: shim/, see shim/build.sh);
+                             it is checked against SHIM_SHA256 so that exactly the file
+                             that was tested on the device is shipped
+The package contains no Claude Code bytes and no Node.js: claude-update downloads the
+official build on the device.
 """
 import argparse
 import datetime
@@ -31,23 +34,19 @@ ROOT = Path(__file__).resolve().parent
 LAYOUT = ROOT / "layout"
 DIST = ROOT / "dist"
 
-NODE_SRC = ROOT / "vendor" / "node"
-NODE_SHA256 = "7cf4013dcbf4a6f5342fb9115838d787c11a431b92e389066fef46b47d2fae1b"
-NODE_ARCNAME = "var/jb/usr/local/lib/claude-code-ios/node"
+SHIM_ARCNAME = "var/jb/usr/share/claude-code-ios/libclaude-ios-shim.dylib"
+SHIM_SHA256 = "6d89c411fb2c7417b5b8e433717bb3ecd2f279b143f3eb2f0c31540a09059c66"
+BINARY_FILES = (SHIM_ARCNAME,)  # the only payload file that may contain non-text bytes
 
 DEFAULT_EPOCH = int(datetime.datetime(2026, 12, 5, tzinfo=datetime.timezone.utc).timestamp())
 XZ_PRESET = 7  # 16 MiB dictionary: small result, little memory needed to unpack on a phone
 
-EXEC_DIRS = ("var/jb/usr/local/bin/",)  # everything here gets 0755
+EXEC_DIRS = ("var/jb/usr/bin/",)  # everything here gets 0755
 OWNER = dict(uid=0, gid=0, uname="root", gname="wheel")
 
 
-def sha256_file(p):
-    h = hashlib.sha256()
-    with open(p, "rb") as f:
-        for chunk in iter(lambda: f.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
+def sha256_bytes(b):
+    return hashlib.sha256(b).hexdigest()
 
 
 def read_control():
@@ -76,16 +75,16 @@ def collect_payload():
             if arc.startswith("./"):
                 arc = arc[2:]
             data = full.read_bytes()
-            if b"\r" in data:
+            if arc in BINARY_FILES:
+                if sha256_bytes(data) != SHIM_SHA256:
+                    sys.exit("%s sha256 mismatch:\n  got      %s\n  expected %s\n"
+                             "(if you rebuilt the shim on purpose, update SHIM_SHA256)" % (arc, sha256_bytes(data), SHIM_SHA256))
+            elif b"\r" in data:
                 sys.exit("CRLF found in %s; all text files must use LF" % arc)
             mode = 0o755 if arc.startswith(EXEC_DIRS) else 0o644
             items.append((arc, data, mode))
-    if not NODE_SRC.is_file():
-        sys.exit("missing %s (see vendor/README.md)" % NODE_SRC)
-    digest = sha256_file(NODE_SRC)
-    if digest != NODE_SHA256:
-        sys.exit("vendor/node sha256 mismatch:\n  got      %s\n  expected %s" % (digest, NODE_SHA256))
-    items.append((NODE_ARCNAME, NODE_SRC.read_bytes(), 0o755))
+    if not any(arc == SHIM_ARCNAME for arc, _, _ in items):
+        sys.exit("missing %s" % SHIM_ARCNAME)
     items.sort(key=lambda t: t[0])
     return items
 
@@ -147,7 +146,7 @@ def build(epoch):
     ).encode()
 
     ctrl_entries = [("./", None, 0o755), ("./control", control_bytes, 0o644), ("./md5sums", md5sums, 0o644)]
-    for script in ("postinst", "prerm", "postrm"):
+    for script in ("preinst", "postinst", "prerm", "postrm"):
         p = LAYOUT / "DEBIAN" / script
         if p.exists():
             data = p.read_bytes()

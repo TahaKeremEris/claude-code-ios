@@ -1,13 +1,20 @@
 #!/var/jb/bin/sh
 # Claude Code Installer (unofficial): prerm
-# Removes the Claude Code files that claude-update downloaded.
-# (They are not part of the .deb, so dpkg would not remove them itself.)
+# Removes the Claude Code build that claude-update downloaded.
+# (It is not part of the .deb, so dpkg would not remove it by itself.)
 
-LIB="/var/jb/usr/local/lib/claude-code-ios"
+ROOT="/var/jb/var/mobile/.local/share/claude-code-ios"
+LOCK="/var/jb/var/mobile/.cache/claude-code-ios/update.lock"
 
 case "$1" in
     remove|deconfigure)
-        rm -rf "$LIB/pkg" "$LIB/pkg.old" "$LIB"/.install.*
+        # stop a running background update first
+        if [ -f "$LOCK/pid" ]; then
+            IFS= read -r pid < "$LOCK/pid"
+            case "$pid" in ""|*[!0-9]*) ;; *) kill "$pid" 2>/dev/null ;; esac
+            rm -rf "$LOCK"
+        fi
+        rm -rf "$ROOT"
         ;;
 esac
 
