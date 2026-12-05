@@ -1,0 +1,14 @@
+#!/var/jb/bin/sh
+# Claude Code Installer (unofficial): prerm
+# Removes the Claude Code files that claude-update downloaded.
+# (They are not part of the .deb, so dpkg would not remove them itself.)
+
+LIB="/var/jb/usr/local/lib/claude-code-ios"
+
+case "$1" in
+    remove|deconfigure)
+        rm -rf "$LIB/pkg" "$LIB/pkg.old" "$LIB"/.install.*
+        ;;
+esac
+
+exit 0

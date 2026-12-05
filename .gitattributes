@@ -1,0 +1,3 @@
+* text=auto eol=lf
+vendor/node binary
+*.deb binary

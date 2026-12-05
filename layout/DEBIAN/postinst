@@ -1,0 +1,19 @@
+#!/var/jb/bin/sh
+# Claude Code Installer (unofficial): postinst
+# Signs the bundled Node.js and downloads Claude Code from the npm registry.
+# A failed download must not leave the package half-configured, so this never
+# returns an error; run `claude-update` later if the download did not work.
+
+case "$1" in
+    configure) ;;
+    *) exit 0 ;;
+esac
+
+PATH="/var/jb/usr/local/bin:/var/jb/usr/bin:/var/jb/bin:/var/jb/usr/sbin:/var/jb/sbin:$PATH"
+export PATH
+
+if [ -x /var/jb/usr/local/bin/claude-update ]; then
+    /var/jb/usr/local/bin/claude-update --from-postinst
+fi
+
+exit 0

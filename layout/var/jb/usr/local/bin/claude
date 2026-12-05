@@ -1,0 +1,95 @@
+#!/var/jb/bin/sh
+# claude - starts Claude Code on a rootless iOS jailbreak.
+# Part of "Claude Code Installer (unofficial)". Not affiliated with Anthropic.
+#
+# Claude Code itself (@anthropic-ai/claude-code 2.1.112) is installed on the
+# device by claude-update, straight from the npm registry. This script only
+# prepares the environment and starts it with the bundled Node.js.
+
+LIB="/var/jb/usr/local/lib/claude-code-ios"
+NODE="$LIB/node"
+CLI="$LIB/pkg/cli.js"
+SHIM="$LIB/segmenter-shim.js"
+
+PATH="/var/jb/usr/local/bin:/var/jb/usr/bin:/var/jb/bin:/var/jb/usr/sbin:/var/jb/sbin:$PATH"
+export PATH
+
+if [ ! -x "$NODE" ]; then
+    echo "claude: bundled Node.js not found ($NODE). Reinstall the package." >&2
+    exit 1
+fi
+if [ ! -f "$CLI" ]; then
+    echo "claude: Claude Code is not installed yet." >&2
+    echo "Run as root: claude-update   (needs an internet connection)" >&2
+    exit 1
+fi
+
+# Newer Claude Code releases are native binaries that cannot run on iOS, so the
+# built-in installer/updater must never be used. Updating is claude-update's job.
+case "${1:-}" in
+    update|upgrade|install)
+        echo "claude: '$1' is disabled in this iOS build." >&2
+        echo "The last Claude Code release that runs on iOS is 2.1.112; newer ones are" >&2
+        echo "native binaries for macOS/Linux/Windows only. To repair the installation, run" >&2
+        echo "as root: claude-update --force" >&2
+        exit 1
+        ;;
+esac
+
+# --- environment ---------------------------------------------------------------
+case "${HOME:-}" in
+    ""|"/") HOME="/var/mobile" ;;
+esac
+export HOME
+
+# Never self-update into a build that cannot run here.
+export DISABLE_AUTOUPDATER=1
+export DISABLE_INSTALLATION_CHECKS=1
+# Use the system ripgrep (Procursus "ripgrep") instead of the macOS binary inside the npm package.
+export USE_BUILTIN_RIPGREP=0
+
+[ -n "${TERM:-}" ] || TERM="xterm-256color"
+export TERM
+
+# Node would otherwise look for /tmp, which a stock rootless iOS setup does not provide to mobile.
+if [ -z "${TMPDIR:-}" ] || [ ! -d "${TMPDIR:-}" ] || [ ! -w "${TMPDIR:-}" ]; then
+    TMPDIR="$HOME/.cache/claude-code-ios/tmp"
+    mkdir -p "$TMPDIR" 2>/dev/null
+    export TMPDIR
+fi
+
+# Claude Code runs commands through bash or zsh.
+case "${SHELL:-}" in
+    */bash|*/zsh) [ -x "$SHELL" ] || unset SHELL ;;
+    *) unset SHELL ;;
+esac
+if [ -z "${SHELL:-}" ]; then
+    for s in /var/jb/usr/bin/zsh /var/jb/bin/zsh /var/jb/usr/bin/bash /var/jb/bin/bash; do
+        if [ -x "$s" ]; then
+            SHELL="$s"
+            break
+        fi
+    done
+    [ -z "${SHELL:-}" ] || export SHELL
+fi
+
+# Fewer libuv threads: iOS limits per-process threads and memory.
+export UV_THREADPOOL_SIZE="${UV_THREADPOOL_SIZE:-2}"
+
+# --- V8 flags ----------------------------------------------------------------------
+# Default: no optimizing JIT tiers (iOS only allows JIT through the ldid entitlements, and
+# the optimizing tiers are the fragile part); interpreter + baseline WebAssembly compiler;
+# V8 worker threads off.
+# CLAUDE_IOS_JITLESS=1        run with --jitless (slow, but needs no JIT entitlement;
+#                             WebAssembly-based features may not work)
+# CLAUDE_IOS_V8_FLAGS="..."   replace the default flags entirely
+if [ "${CLAUDE_IOS_JITLESS:-0}" = "1" ]; then
+    V8_FLAGS="--jitless"
+elif [ -n "${CLAUDE_IOS_V8_FLAGS:-}" ]; then
+    V8_FLAGS="$CLAUDE_IOS_V8_FLAGS"
+else
+    V8_FLAGS="--no-opt --no-sparkplug --single-threaded --liftoff --no-wasm-tier-up --no-wasm-code-gc"
+fi
+
+# shellcheck disable=SC2086
+exec "$NODE" $V8_FLAGS -r "$SHIM" "$CLI" "$@"

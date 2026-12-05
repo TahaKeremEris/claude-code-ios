@@ -1,0 +1,53 @@
+Claude Code Installer (unofficial)
+==================================
+
+UNOFFICIAL. This package is not affiliated with, endorsed by or sponsored by
+Anthropic. "Claude" and "Claude Code" are trademarks of Anthropic, PBC.
+
+What this package contains
+--------------------------
+
+1. The installer scripts (claude, claude-update, segmenter-shim.js,
+   entitlements.plist and the maintainer scripts)
+
+   Copyright (c) 2026 Taha Kerem Eris
+   Released under the MIT License:
+
+   Permission is hereby granted, free of charge, to any person obtaining a copy
+   of this software and associated documentation files (the "Software"), to deal
+   in the Software without restriction, including without limitation the rights
+   to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+   copies of the Software, and to permit persons to whom the Software is
+   furnished to do so, subject to the following conditions:
+
+   The above copyright notice and this permission notice shall be included in
+   all copies or substantial portions of the Software.
+
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+   FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+   AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+   LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+   SOFTWARE.
+
+2. Node.js 18.20.4 for iOS arm64
+   (/var/jb/usr/local/lib/claude-code-ios/node)
+
+   Node.js is licensed under the MIT License (plus the licences of its bundled
+   third-party components). The full text is in NODE-LICENSE next to this file
+   (copied from https://github.com/nodejs/node/blob/v18.20.4/LICENSE).
+
+   This binary was NOT built by the maintainer of this package. It was taken
+   unmodified from the package "claude-code_2.1.19-1_iphoneos-arm64.deb" of
+   https://github.com/imcynic/claude-code-ios (commit ac29459).
+   SHA-256 of the file as shipped here (before ldid re-signs it on the
+   device): 7cf4013dcbf4a6f5342fb9115838d787c11a431b92e389066fef46b47d2fae1b
+
+What this package does NOT contain
+----------------------------------
+
+Claude Code itself. It is downloaded from the official npm registry
+(https://registry.npmjs.org/@anthropic-ai/claude-code) when the package is
+installed or when you run claude-update. Claude Code is (c) Anthropic PBC and
+is subject to Anthropic's own terms: https://www.anthropic.com/legal
