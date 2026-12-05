@@ -10,7 +10,7 @@ Depends: firmware (>= 15.0), python3, ldid, curl, ca-certificates, coreutils, zs
 Recommends: git
 Conflicts: com.anthropic.claude-code
 Replaces: com.anthropic.claude-code
-Description: Official Claude Code for iOS 15+ rootless, adapted on-device (unofficial)
+Description: Unofficial installer: runs Claude Code on rootless iOS 15+
  UNOFFICIAL. Not affiliated with, endorsed by or sponsored by Anthropic.
  .
  Installs the "claude" command for rootless jailbreaks (iOS 15 and later).
